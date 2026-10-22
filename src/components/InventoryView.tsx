@@ -14,32 +14,9 @@ import {
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { toast } from 'sonner';
-import { cn } from '../lib/utils';
+import { cn, normalizeString, matchProduct } from '../lib/utils';
 import { Product } from './Types';
 import { ImportModal } from './ImportModal';
-
-// --- Search Normalization Utilities ---
-const normalizeString = (str: string | null | undefined): string => {
-  if (!str) return '';
-  return str
-    .toString()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase();
-};
-
-const matchProduct = (product: Product, query: string): boolean => {
-  const queryNormalized = normalizeString(query).trim();
-  if (!queryNormalized) return false;
-  
-  const queryTokens = queryNormalized.split(/\s+/);
-  const nameNormalized = normalizeString(product.name);
-  const idNormalized = normalizeString(product.id);
-  
-  return queryTokens.every(token => 
-    nameNormalized.includes(token) || idNormalized.includes(token)
-  );
-};
 
 interface EditProductModalProps {
   product: Product;

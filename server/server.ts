@@ -14,8 +14,6 @@ if (!fs.existsSync(envPath)) {
   const envContent = `SESSION_SECRET=${sessionSecret}
 ADMIN_PASSWORD=${randomAdminPassword}
 NODE_ENV=production
-LICENSE_SERVER_URL=https://fastpos-licencias.vercel.app
-HMAC_SECRET=8e606632c0442f5f4ca40ab18f13459ef578a6caeb36e56c4d42deab3267438d
 `;
   fs.writeFileSync(envPath, envContent, 'utf-8');
 
@@ -115,6 +113,7 @@ import usersRouter from './routes/users';
 import historyRouter from './routes/history';
 import cashShiftsRouter from './routes/cashShifts';
 import systemRouter from './routes/system';
+import printersRouter from './routes/printers';
 import licensingRouter from './routes/licensing';
 
 import { errorHandler } from './middleware/errorHandler';
@@ -171,6 +170,7 @@ async function startServer() {
   app.use('/api/history', historyRouter);
   app.use('/api/cash-shifts', cashShiftsRouter);
   app.use('/api/system', systemRouter);
+  app.use('/api/printers', printersRouter);
 
   // Centralized Error Handling Middleware
   app.use(errorHandler);

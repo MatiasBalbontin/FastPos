@@ -132,7 +132,7 @@ router.post('/bulk', validateBody(SaleBulkSchema), (req, res, next) => {
     });
 
     const results = transaction();
-    res.json({ success: true, results });
+    res.json({ success: true, results, ticket_id });
   } catch (error: any) {
     if (error.message && error.message.startsWith('INSUFFICIENT_STOCK:')) {
       const [_, product_id, stockActual, quantity] = error.message.split(':');

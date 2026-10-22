@@ -17,9 +17,10 @@ import {
   CheckCircle,
   FileText
 } from 'lucide-react';
-import { cn, parseUTCDate } from '../lib/utils';
+import { cn, parseUTCDate, normalizeString, matchProduct, matchCustomer } from '../lib/utils';
 import { toast } from 'sonner';
 import { Product } from './Types';
+import { printTicketIfEnabled, PrinterConfig } from '../lib/printer';
 
 interface SalesViewProps {
   searchInputRef: React.RefObject<HTMLInputElement | null>;
@@ -30,44 +31,6 @@ interface SalesViewProps {
   onProductNotFound: (query: string) => void;
 }
 
-// --- Search Normalization Utilities ---
-const normalizeString = (str: string | null | undefined): string => {
-  if (!str) return '';
-  return str
-    .toString()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase();
-};
-
-const matchProduct = (product: Product, query: string): boolean => {
-  const queryNormalized = normalizeString(query).trim();
-  if (!queryNormalized) return false;
-  
-  const queryTokens = queryNormalized.split(/\s+/);
-  const nameNormalized = normalizeString(product.name);
-  const idNormalized = normalizeString(product.id);
-  
-  return queryTokens.every(token => 
-    nameNormalized.includes(token) || idNormalized.includes(token)
-  );
-};
-
-const matchCustomer = (customer: any, query: string): boolean => {
-  const queryNormalized = normalizeString(query).trim();
-  if (!queryNormalized) return false;
-  
-  const queryTokens = queryNormalized.split(/\s+/);
-  const fullNameNormalized = normalizeString(`${customer.first_name || ''} ${customer.last_name || ''}`);
-  const rutNormalized = normalizeString(customer.rut || '');
-  const contactNormalized = normalizeString(customer.contact || '');
-  
-  return queryTokens.every(token => 
-    fullNameNormalized.includes(token) || 
-    rutNormalized.includes(token) ||
-    contactNormalized.includes(token)
-  );
-};
 
 interface PaymentModalProps {
   total: number;
@@ -411,8 +374,24 @@ export function SalesView({ searchInputRef, onSale, products, userPermissions, c
     }
   };
 
+  // --- Printer Config State ---
+  const [printerConfig, setPrinterConfig] = useState<PrinterConfig | null>(null);
+
+  const loadPrinterConfig = async () => {
+    try {
+      const res = await fetch('/api/company-settings');
+      if (res.ok) {
+        const data = await res.json();
+        setPrinterConfig(data);
+      }
+    } catch {
+      // Ignorar fallback
+    }
+  };
+
   useEffect(() => {
     checkShiftStatus();
+    loadPrinterConfig();
   }, []);
 
   // Update timer in real time
@@ -584,8 +563,23 @@ export function SalesView({ searchInputRef, onSale, products, userPermissions, c
 
   const handleFinishSale = async (method: string, customer_id?: string) => {
     const items = cart.map(item => ({ product_id: item.product.id, quantity: item.quantity }));
+    const total = cart.reduce((acc, curr) => acc + (curr.product.sale_price * curr.quantity), 0);
+    const cartSnapshot = [...cart];
     const success = await onSale(items, method, customer_id);
     if (success) {
+      if (printerConfig && printerConfig.printer_enabled === 'true') {
+        printTicketIfEnabled({
+          items: cartSnapshot.map(item => ({
+            name: item.product.name,
+            quantity: item.quantity,
+            price: item.product.sale_price
+          })),
+          total,
+          payment_method: method,
+          cashier: currentUser,
+          date: new Date()
+        }, printerConfig);
+      }
       setCart([]);
       setIsPaymentModalOpen(false);
     }
@@ -702,7 +696,6 @@ export function SalesView({ searchInputRef, onSale, products, userPermissions, c
                       <div className="font-mono font-bold">${summaryReport.shift.closing_amount_card.toLocaleString()}</div>
                     </div>
                     {(() => {
-                      const diff = summaryReport.shift.expected_amount_card - summaryReport.shift.expected_amount_card; // Note: expected vs expected logic is 0 by diff
                       const realDiff = summaryReport.shift.closing_amount_card - summaryReport.shift.expected_amount_card;
                       return (
                         <div className={cn("p-3 border rounded-xl", realDiff === 0 ? "bg-green-50 border-green-200 text-green-700" : realDiff > 0 ? "bg-blue-50 border-blue-200 text-blue-700" : "bg-red-50 border-red-200 text-red-700")}>

@@ -31,7 +31,7 @@ import { QuotesView } from './components/QuotesView';
 import { ConfigurationView } from './components/ConfigurationView';
 import { EntitiesView } from './components/EntitiesView';
 import { ExpressModal } from './components/ExpressModal';
-import { ActivationView } from './components/ActivationView';
+import { initApiFetch, apiFetch } from './lib/utils';
 
 interface SidebarItemProps {
   icon: React.ComponentType<{ size?: number; className?: string }>;
@@ -56,7 +56,6 @@ const SidebarItem = ({ icon: Icon, label, active, onClick }: SidebarItemProps) =
 );
 
 export default function App() {
-  const [isLicensed, setIsLicensed] = useState<boolean | null>(null);
   const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null);
   const [userPermissions, setUserPermissions] = useState<string[]>([]);
   const [currentUsername, setCurrentUsername] = useState<string>('');
@@ -75,7 +74,7 @@ export default function App() {
   const fetchProducts = async (includeInactive = false) => {
     if (!isAuthenticated) return;
     try {
-      const res = await fetch(`/api/products?includeInactive=${includeInactive}`);
+      const res = await apiFetch(`/api/products?includeInactive=${includeInactive}`);
       if (!res.ok) throw new Error('Failed to fetch products');
       const data = await res.json();
       setProducts(Array.isArray(data) ? data : []);
@@ -87,7 +86,7 @@ export default function App() {
   const fetchAnalytics = async () => {
     if (!isAuthenticated) return;
     try {
-      const res = await fetch(`/api/analytics?startDate=${startDate}T00:00:00&endDate=${endDate}T23:59:59`);
+      const res = await apiFetch(`/api/analytics?startDate=${startDate}T00:00:00&endDate=${endDate}T23:59:59`);
       if (!res.ok) throw new Error('Failed to fetch analytics');
       const data = await res.json();
       setAnalytics(data);
@@ -98,7 +97,7 @@ export default function App() {
 
   const checkAuth = async () => {
     try {
-      const res = await fetch('/api/auth/session');
+      const res = await apiFetch('/api/auth/session');
       const data = await res.json();
       if (data && data.authenticated) {
         setIsAuthenticated(true);
@@ -118,7 +117,7 @@ export default function App() {
 
   const handleLogout = async () => {
     try {
-      const res = await fetch('/api/auth/logout', { method: 'POST' });
+      const res = await apiFetch('/api/auth/logout', { method: 'POST' });
       if (res.ok) {
         setIsAuthenticated(false);
         setUserPermissions([]);
@@ -132,38 +131,14 @@ export default function App() {
     }
   };
 
-  const checkLicense = async () => {
-    try {
-      const res = await fetch('/api/license/status');
-      const data = await res.json();
-      setIsLicensed(data.licensed);
-    } catch {
-      setIsLicensed(false);
-    }
-  };
-
   useEffect(() => {
-    checkLicense();
     checkAuth();
   }, []);
 
-  useEffect(() => {
-    const originalFetch = window.fetch;
-    window.fetch = async (...args) => {
-      const response = await originalFetch(...args);
-      if (response.status === 401) {
-        const urlStr = typeof args[0] === 'string' ? args[0] : (args[0] as Request).url;
-        if (!urlStr.includes('/api/auth/login') && !urlStr.includes('/api/auth/session')) {
-          setIsAuthenticated(false);
-          setUserPermissions([]);
-        }
-      }
-      return response;
-    };
-    return () => {
-      window.fetch = originalFetch;
-    };
-  }, []);
+  initApiFetch(() => {
+    setIsAuthenticated(false);
+    setUserPermissions([]);
+  });
 
   useEffect(() => {
     if (isAuthenticated) {
@@ -201,7 +176,7 @@ export default function App() {
   }, [view, isExpressModalOpen, isAuthenticated]);
 
   const handleSale = async (items: { product_id: string; quantity: number }[], method: string, customer_id?: string) => {
-    const res = await fetch('/api/sales/bulk', {
+    const res = await apiFetch('/api/sales/bulk', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ items, method, customer_id })
@@ -221,21 +196,12 @@ export default function App() {
 
   const hasPermission = (permission: string) => userPermissions.includes(permission);
 
-  if (isLicensed === null || isAuthenticated === null) {
+  if (isAuthenticated === null) {
     return (
       <div className="flex h-screen w-screen items-center justify-center bg-slate-950">
         <Toaster position="top-right" theme="light" />
         <div className="text-sm font-semibold text-slate-400 animate-pulse uppercase tracking-widest">Cargando aplicación...</div>
       </div>
-    );
-  }
-
-  if (isLicensed === false) {
-    return (
-      <>
-        <Toaster position="top-right" theme="light" />
-        <ActivationView onActivationSuccess={() => setIsLicensed(true)} />
-      </>
     );
   }
 
